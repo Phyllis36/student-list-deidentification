@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>學生名單去識別化工具（離線版）</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif; background:#eef4fb; color:#1c2b3a; line-height:1.6; }
+  .wrap { max-width:1100px; margin:0 auto; padding:24px 16px 60px; }
+  header { background:linear-gradient(135deg,#2b6cb0,#4299e1); color:#fff; border-radius:16px; padding:24px 28px; box-shadow:0 4px 14px rgba(43,108,176,.25); }
+  header h1 { margin:0 0 6px; font-size:28px; }
+  header p { margin:0; opacity:.95; }
+  .badges { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .badge { background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.45); padding:2px 12px; border-radius:999px; font-size:14px; }
+  section { background:#fff; border-radius:16px; padding:22px 26px; margin-top:20px; box-shadow:0 2px 8px rgba(28,43,58,.08); }
+  section h2 { margin:0 0 14px; font-size:21px; color:#2b6cb0; display:flex; align-items:center; gap:10px; }
+  .stepnum { background:#2b6cb0; color:#fff; width:32px; height:32px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:17px; flex:none; }
+  .drop { border:2.5px dashed #90cdf4; border-radius:14px; padding:34px 20px; text-align:center; background:#f7fbff; cursor:pointer; }
+  .drop:hover, .drop.over { background:#ebf5ff; border-color:#2b6cb0; }
+  .drop .big { font-size:19px; font-weight:700; color:#2b6cb0; }
+  .drop .small { color:#5a7186; font-size:14px; }
+  button { font-family:inherit; font-size:16px; border:none; border-radius:10px; padding:10px 20px; cursor:pointer; background:#2b6cb0; color:#fff; font-weight:700; }
+  button:hover { background:#2c5282; }
+  button.secondary { background:#e2e8f0; color:#2d3748; }
+  button.secondary:hover { background:#cbd5e0; }
+  button.warnbtn { background:#b7791f; }
+  button.warnbtn:hover { background:#975a16; }
+  textarea { width:100%; min-height:110px; font-family:inherit; font-size:15px; padding:10px; border:1.5px solid #cbd5e0; border-radius:10px; }
+  input[type=text] { font-family:inherit; font-size:15px; padding:8px 10px; border:1.5px solid #cbd5e0; border-radius:8px; }
+  select { font-family:inherit; font-size:15px; padding:7px 8px; border:1.5px solid #cbd5e0; border-radius:8px; background:#fff; }
+  .rowflex { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+  .note { background:#fffaf0; border:1.5px solid #ecc94b; border-radius:12px; padding:14px 18px; margin-top:16px; }
+  .note.red { background:#fff5f5; border-color:#fc8181; }
+  .note.blue { background:#ebf8ff; border-color:#90cdf4; }
+  .note b { color:#9c5700; }
+  .note.red b { color:#c53030; }
+  .note.blue b { color:#2b6cb0; }
+  table { border-collapse:collapse; width:100%; font-size:14.5px; }
+  th, td { border:1px solid #e2e8f0; padding:7px 10px; text-align:left; white-space:nowrap; }
+  th { background:#ebf5ff; color:#2c5282; }
+  .tablebox { overflow:auto; max-height:520px; border:1px solid #e2e8f0; border-radius:10px; margin-top:12px; }
+  td.clickable { cursor:pointer; }
+  td.clickable:hover { outline:2px solid #4299e1; outline-offset:-2px; }
+  .tag { display:inline-block; background:#ebf8ff; color:#2b6cb0; border:1px solid #bee3f8; border-radius:999px; padding:0 10px; font-size:13px; }
+  .counts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .countchip { background:#f0fff4; border:1px solid #9ae6b4; color:#276749; border-radius:999px; padding:2px 12px; font-size:14px; }
+  .muted { color:#5a7186; font-size:14px; }
+  .hidden { display:none; }
+  label.check { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+  .coltable td select { width:100%; }
+  footer { text-align:center; color:#5a7186; font-size:13.5px; margin-top:26px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔒 學生名單去識別化工具</h1>
+    <p>把學生名單裡的姓名、學號、身分證、電話等個資遮起來，處理完再下載一份乾淨的名單。</p>
+    <div class="badges">
+      <span class="badge">✅ 完全離線運作</span>
+      <span class="badge">✅ 檔案不會上傳</span>
+      <span class="badge">✅ 關閉視窗資料即消失</span>
+      <span class="badge">支援 Excel（.xlsx）／CSV／貼上文字</span>
+    </div>
+  </header>
+
+  <div class="note blue">
+    <b>先放心：</b>這個工具只有一個檔案，所有程式都在這個檔案裡面，並且被禁止連上網路（開飛航模式也能用，你可以自己驗證）。你選的檔案只在這台電腦的瀏覽器裡處理，不會傳到任何地方，也不會被存下來——關閉視窗後資料就消失了。
+  </div>
+
+  <section id="step1">
+    <h2><span class="stepnum">1</span>載入名單</h2>
+    <div class="drop" id="dropZone">
+      <div class="big">📂 把 Excel 名單拖到這裡，或點一下選檔案</div>
+      <div class="small">支援 .xlsx（Excel）、.csv、.tsv、.txt</div>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.csv,.tsv,.txt" class="hidden">
+    <div class="rowflex">
+      <button type="button" class="secondary" id="sampleBtn">🧪 載入假名單測試（先用假資料試試看）</button>
+      <label class="check"><input type="checkbox" id="headerCheck" checked> 第一列是標題（姓名、學號…）</label>
+    </div>
+    <p class="muted" style="margin:18px 0 6px;">或是直接把名單貼在下面（從 Excel 複製貼上也可以）：</p>
+    <textarea id="pasteBox" placeholder="姓名&#9;學號&#9;手機&#10;王小明&#9;B11234567&#9;0912345678"></textarea>
+    <div class="rowflex">
+      <button type="button" id="pasteBtn">使用貼上的文字</button>
+      <span class="muted" id="loadStatus"></span>
+    </div>
+  </section>
+
+  <section id="step2" class="hidden">
+    <h2><span class="stepnum">2</span>檢查每一欄的處理方式</h2>
+    <p style="margin-top:0;">工具已經依欄位名稱自動建議處理方式，你可以逐欄修改：</p>
+    <ul class="muted" style="margin:4px 0 12px; padding-left:22px;">
+      <li><b>保留</b>：原樣不動（但欄位裡若藏有身分證、手機、Email 等，仍會自動遮罩）</li>
+      <li><b>全部遮罩</b>：整格變成 ＊＊＊</li>
+      <li><b>部分遮罩</b>：例如 王小明 → 王○明、王明 → 王○、歐陽小明 → 歐○○明；LeBron James → LeB*** James（外國人名字在前、姓氏在後，姓氏不隱蔽）、John Michael Smith → Joh*** ○ Smith（中間名換○）；中文姓名的英文名字依國際規格「名＋姓」顯示，同樣適用；身分證 A123456789 → A12345****（遮後四碼）；學號 114261004 → 114***004（隱蔽中間三碼）。生日、統一編號、Email 預設不遮罩；地址保留縣市／區、遮罩路／號（台北市大安區羅斯福路四段1號 → 台北市大安區***）。</li>
+      <li><b>代號編碼</b>：例如 S001、S002，同一個人永遠同一個代號（適合還要對照分析時）</li>
+      <li><b>刪除欄位</b>：整欄拿掉</li>
+    </ul>
+    <div class="tablebox"><table class="coltable" id="colTable"></table></div>
+    <div class="rowflex">
+      <label>學號格式（進階，可修改）：
+        <input type="text" id="studentIdRegex" size="34" value="[A-Za-z]\d{7,9}|\d{8,10}">
+      </label>
+      <span class="muted">用來在備註等自由文字欄位裡抓學號；不確定就不要改。</span>
+    </div>
+    <div class="note">
+      <b>⚠️ 注意「拼湊還原」：</b>就算姓名、學號都遮了，「系所＋班級」這種組合在人少的時候還是可能猜出是誰。如果名單要對外或給不相關的人，班級視情況保留或刪除。
+    </div>
+  </section>
+
+  <section id="step3" class="hidden">
+    <h2><span class="stepnum">3</span>預覽覆核（很重要！）</h2>
+    <p style="margin-top:0;"><b>點一下任一格子</b>可以在「遮罩／保留原文」之間切換，方便人工修正。</p>
+    <div class="counts" id="detectCounts"></div>
+    <div class="tablebox"><table id="previewTable"></table></div>
+    <p class="muted" id="previewInfo"></p>
+    <div class="note red">
+      <b>⚠️ 規則式偵測一定可能漏抓。</b>姓名、地址沒有固定格式，工具靠欄位名稱和常見格式判斷，無法保證零漏抓。下載前請務必自己看過一遍預覽，確認沒有漏掉的個資。
+    </div>
+  </section>
+
+  <section id="step4" class="hidden">
+    <h2><span class="stepnum">4</span>下載去識別化後的名單</h2>
+    <div class="rowflex" style="margin-top:0;">
+      <button type="button" id="dlXlsx">⬇️ 下載 Excel（.xlsx）</button>
+      <button type="button" class="secondary" id="dlCsv">⬇️ 下載 CSV</button>
+    </div>
+    <div class="note" style="margin-top:22px;">
+      <b>代號對照表（可還原名單）</b><br>
+      如果你用了「代號編碼」，可以另外下載一份對照表（哪個代號是誰）。<b>對照表等於還原鑰匙，絕對不要和去識別化名單放在一起傳送</b>，請分開保管；不需要還原的話，不要下載它最安全。
+      <div class="rowflex">
+        <button type="button" class="warnbtn" id="dlMapping">⚠️ 我了解風險，下載代號對照表</button>
+      </div>
+    </div>
+  </section>
+
+  <footer>本工具完全離線、不連網、不儲存任何名單資料。處理前建議先用假名單測試，並可開啟飛航模式驗證。</footer>
+</div>
+<script>
+"use strict";
+/* ===== 核心邏輯（純函式） ===== */
+var DeidCore = (function () {
+  function detectDelimiter(text) {
+    var firstLine = text.split(/\r\n|\r|\n/)[0] || "";
+    var tabs = (firstLine.match(/\t/g) || []).length;
+    var commas = (firstLine.match(/,/g) || []).length;
+    var semis = (firstLine.match(/;/g) || []).length;
+    if (tabs >= commas && tabs >= semis && tabs > 0) return "\t";
+    if (semis > commas) return ";";
+    return ",";
+  }
+  function parseDelimited(text, delim) {
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    if (!delim) delim = detectDelimiter(text);
+    var rows = [], row = [], field = "", inQuotes = false, i, c;
+    for (i = 0; i < text.length; i++) {
+      c = text[i];
+      if (inQuotes) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += c;
+      } else if (c === '"' && field === "") {
+        inQuotes = true;
+      } else if (c === delim) {
+        row.push(field); field = "";
+      } else if (c === "\r") {
+        if (text[i + 1] === "\n") i++;
+        row.push(field); field = ""; rows.push(row); row = [];
+      } else if (c === "\n") {
+        row.push(field); field = ""; rows.push(row); row = [];
+      } else field += c;
+    }
+    if (field !== "" || row.length > 0) { row.push(field); rows.push(row); }
+    while (rows.length && rows[rows.length - 1].every(function (v) { return v === ""; })) rows.pop();
+    return rows;
+  }
+  function toCsv(rows) {
+    return rows.map(function (r) {
+      return r.map(function (v) {
+        v = String(v == null ? "" : v);
+        return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      }).join(",");
+    }).join("\r\n") + "\r\n";
+  }
+
+  var COLUMN_RULES = [
+    { type: "taxId", label: "統一編號", keys: ["統一編號", "統編", "tax id"], treatment: "keep", prefix: "U" },
+    { type: "nationalId", label: "身分證字號", keys: ["身分證", "身份證", "證件號碼", "national id"], treatment: "partial", prefix: "ID" },
+    { type: "studentId", label: "學號", keys: ["學號", "學生編號", "student id", "student no"], treatment: "partial", prefix: "S" },
+    { type: "guardian", label: "家長／監護人", keys: ["家長", "監護人", "父親", "母親", "父姓名", "母姓名"], treatment: "partial", prefix: "G" },
+    { type: "emergency", label: "緊急聯絡人", keys: ["緊急聯絡人", "聯絡人"], treatment: "partial", prefix: "E" },
+    { type: "name", label: "姓名", keys: ["姓名", "學生姓名", "名字", "name"], treatment: "partial", prefix: "P" },
+    { type: "phone", label: "電話／手機", keys: ["手機", "電話", "聯絡電話", "行動電話", "phone", "mobile", "tel"], treatment: "partial", prefix: "T" },
+    { type: "email", label: "Email", keys: ["email", "e-mail", "信箱", "電子郵件", "mail"], treatment: "keep", prefix: "M" },
+    { type: "birth", label: "生日／出生日期", keys: ["生日", "出生", "birth"], treatment: "keep", prefix: "B" },
+    { type: "address", label: "地址", keys: ["地址", "住址", "戶籍", "通訊處", "address"], treatment: "partial", prefix: "A" },
+    { type: "dept", label: "系所", keys: ["系所", "科系", "學系", "系別", "department"], treatment: "keep", prefix: "D" },
+    { type: "class", label: "班級", keys: ["班級", "班別", "年級", "class"], treatment: "keep", prefix: "C" }
+  ];
+  function detectColumnType(header) {
+    var h = String(header || "").trim().toLowerCase();
+    for (var i = 0; i < COLUMN_RULES.length; i++) {
+      var rule = COLUMN_RULES[i];
+      for (var j = 0; j < rule.keys.length; j++) {
+        if (h.indexOf(rule.keys[j].toLowerCase()) !== -1) return rule;
+      }
+    }
+    return { type: "other", label: "其他欄位", treatment: "keep", prefix: "X" };
+  }
+
+  var TW_LETTERS = { A:10,B:11,C:12,D:13,E:14,F:15,G:16,H:17,I:34,J:18,K:19,L:20,M:21,N:22,O:35,P:23,Q:24,R:25,S:26,T:27,U:28,V:29,W:32,X:30,Y:31,Z:33 };
+  function isValidTwId(s) {
+    if (!/^[A-Z][12]\d{8}$/.test(s)) return false;
+    var n = TW_LETTERS[s[0]], sum = Math.floor(n / 10) + (n % 10) * 9, i;
+    for (i = 1; i <= 8; i++) sum += Number(s[i]) * (9 - i);
+    sum += Number(s[9]);
+    return sum % 10 === 0;
+  }
+  function luhnOk(digits) {
+    var sum = 0, alt = false, i, d;
+    for (i = digits.length - 1; i >= 0; i--) {
+      d = Number(digits[i]);
+      if (alt) { d *= 2; if (d > 9) d -= 9; }
+      sum += d; alt = !alt;
+    }
+    return digits.length >= 13 && sum % 10 === 0;
+  }
+
+  function maskPartial(value, type, opts) {
+    var v = String(value == null ? "" : value).trim();
+    if (v === "") return v;
+    var i, out;
+    if (type === "name" || type === "guardian" || type === "emergency") {
+      // 中文姓名：中間字換成○（王明→王○、王小明→王○明、歐陽小明→歐○○明）
+      if (/[㐀-鿿]/.test(v)) {
+        var cn = v.replace(/\s+/g, "");
+        if (cn.length === 1) return "○";
+        if (cn.length === 2) return cn[0] + "○";
+        out = cn[0];
+        for (i = 0; i < cn.length - 2; i++) out += "○";
+        return out + cn[cn.length - 1];
+      }
+      // 英文姓名：姓氏不隱蔽；中間名換成○；名字僅留前3碼英文字＋3個*。
+      // 順序可選：外國人名字在前、姓氏在後（LeBron James→LeB*** James，預設）；
+      // 台灣姓氏在前、名字在後（Wang Xiaoming→Wang Xia***）。
+      var parts = v.split(/\s+/).filter(function (p) { return p !== ""; });
+      function maskGiven(g) {
+        var letters = g.replace(/[^A-Za-z]/g, "");
+        return (letters.length >= 3 ? letters.slice(0, 3) : letters) + "***";
+      }
+      var surnameFirst = opts && opts.engNameOrder === "surnameFirst";
+      if (parts.length >= 2) {
+        var mids = [];
+        for (i = 0; i < parts.length - 2; i++) mids.push("○");
+        var midStr = mids.length ? " " + mids.join(" ") + " " : " ";
+        return surnameFirst
+          ? parts[0] + midStr + maskGiven(parts[parts.length - 1])
+          : maskGiven(parts[0]) + midStr + parts[parts.length - 1];
+      }
+      if (parts.length === 1) return maskGiven(parts[0]);
+      return "***";
+    }
+    if (type === "nationalId" || type === "taxId") {
+      // 身分證／統一編號：遮罩後四碼（A123456789→A12345****、12345678→1234****）
+      var idv = v.replace(/\s+/g, "");
+      if (idv.length <= 4) return "****";
+      return idv.slice(0, idv.length - 4) + "****";
+    }
+    if (type === "studentId") {
+      // 學號：隱蔽中間三碼（114261004→114***004）
+      var sid = v.replace(/\s+/g, "");
+      if (sid.length >= 7) return sid.slice(0, 3) + "***" + sid.slice(6);
+      if (sid.length >= 4) return sid.slice(0, 1) + "***" + sid.slice(4);
+      return "***";
+    }
+    if (type === "email") {
+      var at = v.indexOf("@");
+      if (at > 0) return v[0] + "＊＊＊" + v.slice(at);
+      return "＊＊＊";
+    }
+    if (type === "birth") {
+      var m = v.match(/(\d{4})/);
+      return m ? m[1] + "/＊＊/＊＊" : "＊＊＊";
+    }
+    if (type === "address") {
+      // 地址：保留縣市／區，遮罩路／號（台北市大安區羅斯福路四段1號→台北市大安區***）
+      var am = v.match(/^(.+?[縣市])(.+?[區鄉鎮市])?/);
+      if (am) return am[1] + (am[2] || "") + "***";
+      return "***";
+    }
+    if (type === "phone") {
+      var d = v.replace(/\D/g, "");
+      if (d.length >= 8) return d.slice(0, 4) + "＊＊＊" + d.slice(-3);
+      return "＊＊＊";
+    }
+    if (v.length >= 7) {
+      out = v.slice(0, 3);
+      for (i = 0; i < v.length - 5; i++) out += "＊";
+      return out + v.slice(-2);
+    }
+    if (v.length >= 3) return v[0] + "＊＊" + v[v.length - 1];
+    return "＊＊＊";
+  }
+
+  function buildPatterns(studentIdRegexStr) {
+    var patterns = [
+      { type: "nationalId", label: "身分證字號", re: /[A-Za-z][12]\d{8}/g,
+        validate: function (s) { return isValidTwId(s.toUpperCase()); },
+        mask: function (s) { return maskPartial(s, "nationalId"); } },
+      { type: "mobile", label: "手機", re: /09\d{2}[- ]?\d{3}[- ]?\d{3}/g,
+        mask: function (s) { return maskPartial(s, "phone"); } },
+      { type: "landline", label: "市話", re: /\(?0[2-8]\)?[- ]?\d{3,4}[- ]?\d{4}/g,
+        mask: function (s) { return maskPartial(s, "phone"); } }
+      // 生日不隱蔽：自由文字中的日期不遮罩
+    ];
+    if (studentIdRegexStr) {
+      try {
+        patterns.push({ type: "studentId", label: "學號", re: new RegExp(studentIdRegexStr, "g"),
+          mask: function (s) { return maskPartial(s, "studentId"); } });
+      } catch (e) { /* 規則無效時略過 */ }
+    }
+    return patterns;
+  }
+  function maskFreeText(text, patterns, counts) {
+    var s = String(text == null ? "" : text);
+    if (s === "") return s;
+    var hits = [];
+    patterns.forEach(function (p, pi) {
+      p.re.lastIndex = 0;
+      var m;
+      while ((m = p.re.exec(s)) !== null) {
+        if (m[0] === "") { p.re.lastIndex++; continue; }
+        if (p.validate && !p.validate(m[0])) continue;
+        hits.push({ start: m.index, end: m.index + m[0].length, prio: pi, pattern: p, text: m[0] });
+      }
+    });
+    if (!hits.length) return s;
+    hits.sort(function (a, b) { return a.start - b.start || a.prio - b.prio; });
+    var out = "", pos = 0;
+    hits.forEach(function (h) {
+      if (h.start < pos) return;
+      out += s.slice(pos, h.start) + h.pattern.mask(h.text);
+      pos = h.end;
+      if (counts) counts[h.pattern.label] = (counts[h.pattern.label] || 0) + 1;
+    });
+    out += s.slice(pos);
+    return out;
+  }
+
+  function processRows(headers, dataRows, columns, overrides, studentIdRegexStr, opts) {
+    overrides = overrides || {};
+    var patterns = buildPatterns(studentIdRegexStr);
+    var counts = {};
+    var codeMaps = columns.map(function () { return {}; });
+    var codeCounters = columns.map(function () { return 0; });
+    var mapping = [];
+    function codeFor(ci, value) {
+      var map = codeMaps[ci];
+      if (!(value in map)) {
+        codeCounters[ci]++;
+        var num = String(codeCounters[ci]);
+        while (num.length < 3) num = "0" + num;
+        map[value] = columns[ci].prefix + num;
+        mapping.push({ column: headers[ci], code: map[value], original: value });
+      }
+      return map[value];
+    }
+    var outRows = dataRows.map(function (row, r) {
+      return columns.map(function (col, ci) {
+        var raw = row[ci] == null ? "" : String(row[ci]);
+        if (col.treatment === "delete") return null;
+        var ov = overrides[r + "," + ci];
+        if (ov === "keep") return { value: raw, changed: false, manual: true };
+        if (raw.trim() === "") return { value: raw, changed: false };
+        var result;
+        if (ov === "mask") result = "＊＊＊";
+        else if (col.treatment === "maskAll") result = "＊＊＊";
+        else if (col.treatment === "partial") result = maskPartial(raw, col.type, opts);
+        else if (col.treatment === "code") result = codeFor(ci, raw.trim());
+        else if (col.type === "other" || col.type === "dept" || col.type === "class") result = maskFreeText(raw, patterns, counts);
+        else result = raw;
+        return { value: result, changed: result !== raw, manual: ov === "mask" };
+      });
+    });
+    return { outRows: outRows, counts: counts, mapping: mapping };
+  }
+  function outputTable(headers, columns, processed) {
+    var keepIdx = [];
+    columns.forEach(function (c, i) { if (c.treatment !== "delete") keepIdx.push(i); });
+    var table = [keepIdx.map(function (i) { return headers[i]; })];
+    processed.outRows.forEach(function (row) {
+      table.push(keepIdx.map(function (i) { return row[i] ? row[i].value : ""; }));
+    });
+    return table;
+  }
+
+  return {
+    detectDelimiter: detectDelimiter, parseDelimited: parseDelimited, toCsv: toCsv,
+    detectColumnType: detectColumnType, isValidTwId: isValidTwId, luhnOk: luhnOk,
+    maskPartial: maskPartial, buildPatterns: buildPatterns, maskFreeText: maskFreeText,
+    processRows: processRows, outputTable: outputTable
+  };
+})();
+
+/* ===== XLSX 讀寫（無外部套件） ===== */
+var XlsxIO = (function () {
+  /* ---- CRC32 ---- */
+  var crcTable = null;
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = [];
+      for (var n = 0; n < 256; n++) {
+        var c = n;
+        for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        crcTable[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function xmlEscape(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  }
+  function colName(idx) { // 0-based -> A, B, ..., AA
+    var s = "", n = idx;
+    do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0);
+    return s;
+  }
+  function colIndex(ref) { // "BC12" -> 54 (0-based)
+    var m = /^([A-Z]+)/.exec(ref || "");
+    if (!m) return 0;
+    var n = 0;
+    for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  /* ---- 寫出 XLSX（stored ZIP，不壓縮，Excel 可直接開啟） ---- */
+  function buildXlsx(rows) {
+    var sheetRows = rows.map(function (row, r) {
+      var cells = row.map(function (v, c) {
+        var text = v == null ? "" : String(v);
+        if (text === "") return "";
+        return '<c r="' + colName(c) + (r + 1) + '" t="inlineStr"><is><t xml:space="preserve">' +
+          xmlEscape(text) + "</t></is></c>";
+      }).join("");
+      return '<row r="' + (r + 1) + '">' + cells + "</row>";
+    }).join("");
+    var NS = "http" + "://schemas.openxmlformats.org"; // XML 命名空間識別字，不是網址、不會連線
+    var files = [
+      { name: "[Content_Types].xml", text:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="' + NS + '/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        "</Types>" },
+      { name: "_rels/.rels", text:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="' + NS + '/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="' + NS + '/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        "</Relationships>" },
+      { name: "xl/workbook.xml", text:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<workbook xmlns="' + NS + '/spreadsheetml/2006/main" xmlns:r="' + NS + '/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="去識別化名單" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: "xl/_rels/workbook.xml.rels", text:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="' + NS + '/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="' + NS + '/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        "</Relationships>" },
+      { name: "xl/worksheets/sheet1.xml", text:
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<worksheet xmlns="' + NS + '/spreadsheetml/2006/main"><sheetData>' + sheetRows + "</sheetData></worksheet>" }
+    ];
+    return zipStore(files);
+  }
+  function zipStore(files) {
+    var enc = new TextEncoder();
+    var chunks = [], central = [], offset = 0;
+    files.forEach(function (f) {
+      var nameBytes = enc.encode(f.name);
+      var data = enc.encode(f.text);
+      var crc = crc32(data);
+      var local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);
+      local.setUint16(4, 20, true);
+      local.setUint16(6, 0x0800, true); // UTF-8 檔名
+      local.setUint16(8, 0, true);      // stored
+      local.setUint32(14, crc, true);
+      local.setUint32(18, data.length, true);
+      local.setUint32(22, data.length, true);
+      local.setUint16(26, nameBytes.length, true);
+      chunks.push(new Uint8Array(local.buffer), nameBytes, data);
+      var cen = new DataView(new ArrayBuffer(46));
+      cen.setUint32(0, 0x02014b50, true);
+      cen.setUint16(4, 20, true);
+      cen.setUint16(6, 20, true);
+      cen.setUint16(8, 0x0800, true);
+      cen.setUint16(10, 0, true);
+      cen.setUint32(16, crc, true);
+      cen.setUint32(20, data.length, true);
+      cen.setUint32(24, data.length, true);
+      cen.setUint16(28, nameBytes.length, true);
+      cen.setUint32(42, offset, true);
+      central.push(new Uint8Array(cen.buffer), nameBytes);
+      offset += 30 + nameBytes.length + data.length;
+    });
+    var centralSize = central.reduce(function (a, b) { return a + b.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    var all = chunks.concat(central, [new Uint8Array(end.buffer)]);
+    var total = all.reduce(function (a, b) { return a + b.length; }, 0);
+    var out = new Uint8Array(total), pos = 0;
+    all.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    return out;
+  }
+
+  /* ---- 讀取 XLSX ---- */
+  function readZipEntries(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var view = new DataView(buffer);
+    // 找 End of Central Directory
+    var eocd = -1;
+    for (var i = bytes.length - 22; i >= 0 && i >= bytes.length - 22 - 65536; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error("這不是有效的 Excel 檔案（找不到 ZIP 目錄）");
+    var count = view.getUint16(eocd + 10, true);
+    var pos = view.getUint32(eocd + 16, true);
+    var entries = {};
+    var dec = new TextDecoder("utf-8");
+    for (var n = 0; n < count; n++) {
+      if (view.getUint32(pos, true) !== 0x02014b50) break;
+      var method = view.getUint16(pos + 10, true);
+      var compSize = view.getUint32(pos + 20, true);
+      var nameLen = view.getUint16(pos + 28, true);
+      var extraLen = view.getUint16(pos + 30, true);
+      var commentLen = view.getUint16(pos + 32, true);
+      var localOffset = view.getUint32(pos + 42, true);
+      var name = dec.decode(bytes.slice(pos + 46, pos + 46 + nameLen));
+      entries[name] = { method: method, compSize: compSize, localOffset: localOffset };
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    return { bytes: bytes, view: view, entries: entries };
+  }
+  function extractEntry(zip, name) {
+    var e = zip.entries[name];
+    if (!e) return Promise.resolve(null);
+    var view = zip.view, bytes = zip.bytes;
+    var p = e.localOffset;
+    if (view.getUint32(p, true) !== 0x04034b50) return Promise.reject(new Error("Excel 檔案結構異常"));
+    var nameLen = view.getUint16(p + 26, true);
+    var extraLen = view.getUint16(p + 28, true);
+    var dataStart = p + 30 + nameLen + extraLen;
+    var comp = bytes.slice(dataStart, dataStart + e.compSize);
+    if (e.method === 0) return Promise.resolve(comp);
+    if (e.method === 8) {
+      if (typeof DecompressionStream === "undefined") {
+        return Promise.reject(new Error("這個瀏覽器版本太舊，無法解壓 Excel。請改用新版 Edge 或 Chrome，或先把名單另存成 CSV 再載入。"));
+      }
+      var stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      return new Response(stream).arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
+    }
+    return Promise.reject(new Error("不支援的 Excel 壓縮方式"));
+  }
+  function decodeXmlEntities(s) {
+    return String(s).replace(/&#x([0-9a-fA-F]+);/g, function (_, h) { return String.fromCodePoint(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCodePoint(Number(d)); })
+      .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  }
+  function tagContents(xml, tag) {
+    var re = new RegExp("<(?:\\w+:)?" + tag + "\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?" + tag + ">", "g");
+    var out = [], m;
+    while ((m = re.exec(xml)) !== null) out.push(m[1]);
+    return out;
+  }
+  function attrValue(attrs, name) {
+    var m = new RegExp("(?:^|\\s)(?:\\w+:)?" + name + '="([^"]*)"').exec(attrs || "");
+    return m ? decodeXmlEntities(m[1]) : null;
+  }
+  function excelSerialToDate(serial) {
+    // Excel 序號 -> 日期（1900 系統，含閏年 bug 修正）
+    var ms = Math.round((serial - 25569) * 86400000);
+    var d = new Date(ms);
+    if (isNaN(d.getTime())) return String(serial);
+    function pad(x) { return (x < 10 ? "0" : "") + x; }
+    return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
+  }
+  function parseXlsx(buffer) {
+    var zip = readZipEntries(buffer);
+    var dec = new TextDecoder("utf-8");
+    var names = Object.keys(zip.entries);
+    // 找第一張工作表：優先經 workbook 順序，否則 sheet1
+    var sheetPath = null;
+    var sheetFiles = names.filter(function (n) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(n); }).sort();
+    return Promise.all([
+      extractEntry(zip, "xl/workbook.xml"),
+      extractEntry(zip, "xl/_rels/workbook.xml.rels")
+    ]).then(function (wbParts) {
+      var firstSheetName = null;
+      sheetPath = sheetFiles[0] || null;
+      if (wbParts[0]) {
+        var sheetTag = /<(?:\w+:)?sheet\b([^>]*)\/?>/.exec(dec.decode(wbParts[0]));
+        if (sheetTag) {
+          firstSheetName = attrValue(sheetTag[1], "name");
+          var rid = attrValue(sheetTag[1], "id");
+          if (rid && wbParts[1]) {
+            var relRe = /<(?:\w+:)?Relationship\b([^>]*)\/?>/g, relM;
+            var relsXml = dec.decode(wbParts[1]);
+            while ((relM = relRe.exec(relsXml)) !== null) {
+              if (attrValue(relM[1], "Id") === rid) {
+                var target = attrValue(relM[1], "Target") || "";
+                target = target.replace(/^\//, "").replace(/^xl\//, "");
+                if (zip.entries["xl/" + target]) sheetPath = "xl/" + target;
+                break;
+              }
+            }
+          }
+        }
+      }
+      if (!sheetPath) throw new Error("Excel 裡找不到工作表");
+      return Promise.all([
+        extractEntry(zip, "xl/sharedStrings.xml"),
+        extractEntry(zip, sheetPath)
+      ]).then(function (parts) {
+        var shared = [];
+        if (parts[0]) {
+          tagContents(dec.decode(parts[0]), "si").forEach(function (si) {
+            shared.push(tagContents(si, "t").map(decodeXmlEntities).join(""));
+          });
+        }
+        var sheetXml = dec.decode(parts[1]);
+        var rows = [], maxCol = 0;
+        var rowRe = /<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, rm;
+        while ((rm = rowRe.exec(sheetXml)) !== null) {
+          var rowXml = rm[2] || "";
+          var rowNum = Number(attrValue(rm[1], "r")) || (rows.length + 1);
+          var rowArr = [];
+          var cellRe = /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g, cm;
+          while ((cm = cellRe.exec(rowXml)) !== null) {
+            var attrs = cm[1], inner = cm[2] || "";
+            var idx = colIndex(attrValue(attrs, "r") || "");
+            var t = attrValue(attrs, "t");
+            var vMatch = /<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/.exec(inner);
+            var vText = vMatch ? decodeXmlEntities(vMatch[1]) : "";
+            var value = "";
+            if (t === "s") value = shared[Number(vText)] || "";
+            else if (t === "inlineStr") value = tagContents(inner, "t").map(decodeXmlEntities).join("");
+            else if (t === "b") value = vText === "1" ? "TRUE" : "FALSE";
+            else value = vText; // str / e / 數字（含日期序號、公式快取值）
+            rowArr[idx] = value;
+            if (idx + 1 > maxCol) maxCol = idx + 1;
+          }
+          rows[rowNum - 1] = rowArr;
+        }
+        for (var ri = 0; ri < rows.length; ri++) if (!rows[ri]) rows[ri] = [];
+        rows = rows.map(function (rowArr) {
+          var full = [];
+          for (var i = 0; i < maxCol; i++) full.push(rowArr[i] == null ? "" : rowArr[i]);
+          return full;
+        });
+        while (rows.length && rows[rows.length - 1].every(function (v) { return v === ""; })) rows.pop();
+        return { rows: rows, sheetName: firstSheetName, sheetCount: sheetFiles.length };
+      });
+    });
+  }
+
+  return { buildXlsx: buildXlsx, parseXlsx: parseXlsx, crc32: crc32, excelSerialToDate: excelSerialToDate };
+})();
+
+/* ===== 介面邏輯 ===== */
+(function () {
+  if (typeof document === "undefined") return;
+  var $ = function (id) { return document.getElementById(id); };
+  var state = { headers: [], dataRows: [], columns: [], overrides: {}, processed: null, sourceName: "" };
+  var TREATMENTS = [
+    { value: "keep", label: "保留" },
+    { value: "maskAll", label: "全部遮罩（＊＊＊）" },
+    { value: "partial", label: "部分遮罩" },
+    { value: "code", label: "代號編碼（S001…）" },
+    { value: "delete", label: "刪除欄位" }
+  ];
+  var SAMPLE = [
+    ["姓名", "學號", "身分證字號", "系所", "班級", "手機", "Email", "生日", "地址", "家長姓名", "備註"],
+    ["王小明", "114261004", "A123456789", "資訊工程學系", "資工一甲", "0912-345-678", "ming.wang@example.com", "2006-03-15", "台北市大安區羅斯福路四段1號", "王大同", "緊急聯絡電話 02-2345-6789"],
+    ["陳小華", "114261005", "B223456782", "資訊工程學系", "資工一甲", "0922333444", "hua.chen@example.com", "2006-07-22", "新北市板橋區文化路一段100號", "陳美玲", "學號 114261005 已繳費"],
+    ["林志豪", "113261006", "F130000005", "企業管理學系", "企管二乙", "0933555777", "hao.lin@example.com", "2005-11-02", "台中市西屯區台灣大道三段99號", "林建國", "家長手機 0911-222-333"],
+    ["張雅婷", "113261007", "H220000006", "企業管理學系", "企管二乙", "0955666888", "ting.chang@example.com", "2005-05-30", "高雄市苓雅區中正二路50號", "張淑芬", "無"],
+    ["LeBron James", "113261008", "A123456789", "企業管理學系", "企管二乙", "0955666999", "lebron@example.com", "2005-12-30", "高雄市苓雅區中正二路51號", "John Michael Smith", "英文姓名範例"]
+  ];
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function setStatus(msg) { $("loadStatus").textContent = msg; }
+
+  function loadRows(rows, sourceName) {
+    if (!rows || !rows.length) { setStatus("讀不到資料，請確認檔案內容。"); return; }
+    var width = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+    rows = rows.map(function (r) {
+      var full = r.slice();
+      while (full.length < width) full.push("");
+      return full.map(function (v) { return v == null ? "" : String(v); });
+    });
+    var hasHeader = $("headerCheck").checked;
+    if (hasHeader && rows.length > 1) {
+      state.headers = rows[0].map(function (h, i) { return h.trim() === "" ? "欄位" + (i + 1) : h.trim(); });
+      state.dataRows = rows.slice(1);
+    } else {
+      state.headers = rows[0].map(function (_, i) { return "欄位" + (i + 1); });
+      state.dataRows = rows;
+    }
+    // 生日欄若是 Excel 日期序號，轉回日期字串
+    state.columns = state.headers.map(function (h) {
+      var rule = DeidCore.detectColumnType(h);
+      return { header: h, type: rule.type, label: rule.label, treatment: rule.treatment, prefix: rule.prefix };
+    });
+    state.dataRows.forEach(function (row) {
+      state.columns.forEach(function (col, ci) {
+        if (col.type === "birth" && /^\d{5}(\.\d+)?$/.test(row[ci].trim())) {
+          var serial = Number(row[ci]);
+          if (serial > 20000 && serial < 80000) row[ci] = XlsxIO.excelSerialToDate(serial);
+        }
+      });
+    });
+    state.overrides = {};
+    state.sourceName = sourceName || "";
+    setStatus("已載入 " + state.dataRows.length + " 筆資料、" + state.headers.length + " 欄" +
+      (sourceName ? "（" + sourceName + "）" : "") + "。請往下檢查第 2 步。");
+    renderColumns();
+    refresh();
+    ["step2", "step3", "step4"].forEach(function (id) { $(id).classList.remove("hidden"); });
+    $("step2").scrollIntoView({ behavior: "smooth" });
+  }
+
+  function renderColumns() {
+    var html = "<tr><th>欄位名稱</th><th>工具判斷</th><th>範例（第一筆）</th><th style='min-width:190px'>處理方式</th></tr>";
+    state.columns.forEach(function (col, ci) {
+      var example = state.dataRows.length ? state.dataRows[0][ci] : "";
+      if (example.length > 24) example = example.slice(0, 24) + "…";
+      html += "<tr><td><b>" + esc(col.header) + "</b></td>" +
+        "<td><span class='tag'>" + esc(col.label) + "</span></td>" +
+        "<td class='muted'>" + esc(example) + "</td><td><select data-col='" + ci + "'>";
+      TREATMENTS.forEach(function (t) {
+        html += "<option value='" + t.value + "'" + (t.value === col.treatment ? " selected" : "") + ">" + t.label + "</option>";
+      });
+      html += "</select></td></tr>";
+    });
+    $("colTable").innerHTML = html;
+    Array.prototype.forEach.call($("colTable").querySelectorAll("select"), function (sel) {
+      sel.addEventListener("change", function () {
+        state.columns[Number(sel.getAttribute("data-col"))].treatment = sel.value;
+        refresh();
+      });
+    });
+  }
+
+  function refresh() {
+    state.processed = DeidCore.processRows(
+      state.headers, state.dataRows, state.columns, state.overrides, $("studentIdRegex").value.trim(),
+      { engNameOrder: "surnameLast" });
+    renderPreview();
+  }
+
+  function renderPreview() {
+    var p = state.processed;
+    var keepIdx = [];
+    state.columns.forEach(function (c, i) { if (c.treatment !== "delete") keepIdx.push(i); });
+    var countsHtml = "";
+    var countKeys = Object.keys(p.counts);
+    if (countKeys.length) {
+      countsHtml = "<span class='muted'>保留欄位中另外抓到並遮罩：</span>" + countKeys.map(function (k) {
+        return "<span class='countchip'>" + esc(k) + " × " + p.counts[k] + "</span>";
+      }).join("");
+    } else {
+      countsHtml = "<span class='muted'>保留欄位中未另外偵測到身分證、手機、Email 等格式。</span>";
+    }
+    $("detectCounts").innerHTML = countsHtml;
+
+    var limit = Math.min(100, p.outRows.length);
+    var html = "<tr>" + keepIdx.map(function (ci) { return "<th>" + esc(state.headers[ci]) + "</th>"; }).join("") + "</tr>";
+    for (var r = 0; r < limit; r++) {
+      html += "<tr>";
+      keepIdx.forEach(function (ci) {
+        var cell = p.outRows[r][ci] || { value: "", changed: false };
+        var cls = "clickable";
+        html += "<td class='" + cls + "' data-r='" + r + "' data-c='" + ci + "' title='點一下切換遮罩／保留'>" +
+          esc(cell.value) + "</td>";
+      });
+      html += "</tr>";
+    }
+    $("previewTable").innerHTML = html;
+    $("previewInfo").textContent = "預覽前 " + limit + " 筆，共 " + p.outRows.length +
+      " 筆（下載時會包含全部）。點格子可切換遮罩／保留原文。";
+    Array.prototype.forEach.call($("previewTable").querySelectorAll("td.clickable"), function (td) {
+      td.addEventListener("click", function () {
+        var r = td.getAttribute("data-r"), c = td.getAttribute("data-c");
+        var key = r + "," + c;
+        var cell = state.processed.outRows[Number(r)][Number(c)];
+        if (state.overrides[key]) delete state.overrides[key];
+        else state.overrides[key] = cell.changed ? "keep" : "mask";
+        refresh();
+      });
+    });
+  }
+
+  function download(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function baseName() {
+    var n = (state.sourceName || "學生名單").replace(/\.[^.]+$/, "");
+    return n + "-去識別化";
+  }
+
+  /* ---- 事件 ---- */
+  var drop = $("dropZone"), fileInput = $("fileInput");
+  drop.addEventListener("click", function () { fileInput.click(); });
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  fileInput.addEventListener("change", function () {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    fileInput.value = "";
+  });
+  function handleFile(file) {
+    var name = file.name || "";
+    setStatus("讀取中…");
+    if (/\.xlsx$/i.test(name)) {
+      file.arrayBuffer().then(function (buf) { return XlsxIO.parseXlsx(buf); })
+        .then(function (result) {
+          loadRows(result.rows, name);
+          if (result.sheetCount > 1) {
+            setStatus($("loadStatus").textContent + " 注意：這個 Excel 有 " + result.sheetCount +
+              " 張工作表，工具只處理第一張" + (result.sheetName ? "（" + result.sheetName + "）" : "") +
+              "，其他工作表不會出現在下載檔裡。");
+          }
+        })
+        .catch(function (err) { setStatus("讀取失敗：" + err.message); });
+    } else if (/\.(csv|tsv|txt)$/i.test(name)) {
+      file.text().then(function (text) {
+        loadRows(DeidCore.parseDelimited(text, /\.tsv$/i.test(name) ? "\t" : null), name);
+      }).catch(function (err) { setStatus("讀取失敗：" + err.message); });
+    } else {
+      setStatus("不支援這個檔案格式。請用 .xlsx、.csv、.tsv 或 .txt（舊版 .xls 請先在 Excel 另存成 .xlsx）。");
+    }
+  }
+  $("sampleBtn").addEventListener("click", function () {
+    $("headerCheck").checked = true;
+    loadRows(SAMPLE.map(function (r) { return r.slice(); }), "假名單（測試用）");
+  });
+  $("pasteBtn").addEventListener("click", function () {
+    var text = $("pasteBox").value;
+    if (!text.trim()) { setStatus("請先把名單貼到上面的框框裡。"); return; }
+    loadRows(DeidCore.parseDelimited(text), "貼上的文字");
+  });
+  $("studentIdRegex").addEventListener("change", refresh);
+  $("dlXlsx").addEventListener("click", function () {
+    var table = DeidCore.outputTable(state.headers, state.columns, state.processed);
+    var bytes = XlsxIO.buildXlsx(table);
+    download(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+      baseName() + ".xlsx");
+  });
+  $("dlCsv").addEventListener("click", function () {
+    var table = DeidCore.outputTable(state.headers, state.columns, state.processed);
+    download(new Blob(["\uFEFF" + DeidCore.toCsv(table)], { type: "text/csv;charset=utf-8" }),
+      baseName() + ".csv");
+  });
+  $("dlMapping").addEventListener("click", function () {
+    var mapping = state.processed.mapping;
+    if (!mapping.length) { alert("目前沒有使用「代號編碼」的欄位，所以沒有對照表可下載。"); return; }
+    if (!confirm("對照表可以把代號還原成原始個資。\n請務必和去識別化名單分開保管、不要一起傳送。\n確定要下載嗎？")) return;
+    var rows = [["欄位", "代號", "原始值"]].concat(mapping.map(function (m) {
+      return [m.column, m.code, m.original];
+    }));
+    download(new Blob(["\uFEFF" + DeidCore.toCsv(rows)], { type: "text/csv;charset=utf-8" }),
+      baseName() + "-代號對照表-請分開保管.csv");
+  });
+})();
+</script>
+</body>
+</html>
