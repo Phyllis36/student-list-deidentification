@@ -115,6 +115,13 @@
     <h2><span class="stepnum">3</span>預覽覆核（很重要！）</h2>
     <p style="margin-top:0;"><b>點一下任一格子</b>可以在「遮罩／保留原文」之間切換，方便人工修正。</p>
     <div class="counts" id="detectCounts"></div>
+    <div id="fullCheck"></div>
+    <div class="rowflex">
+      <button type="button" class="secondary" id="prevPage">⬅️ 上一頁</button>
+      <span id="pageInfo"></span>
+      <button type="button" class="secondary" id="nextPage">下一頁 ➡️</button>
+      <button type="button" class="secondary" id="toggleAll">顯示全部筆數</button>
+    </div>
     <div class="tablebox"><table id="previewTable"></table></div>
     <p class="muted" id="previewInfo"></p>
     <div class="note red">
@@ -684,7 +691,7 @@ var XlsxIO = (function () {
 (function () {
   if (typeof document === "undefined") return;
   var $ = function (id) { return document.getElementById(id); };
-  var state = { headers: [], dataRows: [], columns: [], overrides: {}, processed: null, sourceName: "" };
+  var state = { headers: [], dataRows: [], columns: [], overrides: {}, processed: null, sourceName: "", previewPage: 0, previewAll: false, residual: [] };
   var TREATMENTS = [
     { value: "keep", label: "保留" },
     { value: "maskAll", label: "全部遮罩（＊＊＊）" },
@@ -737,6 +744,8 @@ var XlsxIO = (function () {
       });
     });
     state.overrides = {};
+    state.previewPage = 0;
+    state.previewAll = false;
     state.sourceName = sourceName || "";
     setStatus("已載入 " + state.dataRows.length + " 筆資料、" + state.headers.length + " 欄" +
       (sourceName ? "（" + sourceName + "）" : "") + "。請往下檢查第 2 步。");
@@ -775,6 +784,31 @@ var XlsxIO = (function () {
     renderPreview();
   }
 
+  function fullScan(p, keepIdx) {
+    // 全份檢查：掃描每一筆輸出，找出仍殘留的個資格式（不只預覽的前 100 筆）
+    var patterns = DeidCore.buildPatterns($("studentIdRegex").value.trim());
+    var hits = [];
+    p.outRows.forEach(function (row, r) {
+      keepIdx.forEach(function (ci) {
+        var cell = row[ci];
+        if (!cell || !cell.value) return;
+        var col = state.columns[ci];
+        if (col.type === "taxId" || col.type === "email" || col.type === "birth") return; // 依規則不遮罩
+        patterns.forEach(function (pat) {
+          pat.re.lastIndex = 0;
+          var m;
+          while ((m = pat.re.exec(cell.value)) !== null) {
+            if (m[0] === "") { pat.re.lastIndex++; continue; }
+            if (pat.validate && !pat.validate(m[0])) continue;
+            hits.push({ row: r, col: ci, label: pat.label });
+            break;
+          }
+        });
+      });
+    });
+    return hits;
+  }
+
   function renderPreview() {
     var p = state.processed;
     var keepIdx = [];
@@ -786,25 +820,60 @@ var XlsxIO = (function () {
         return "<span class='countchip'>" + esc(k) + " × " + p.counts[k] + "</span>";
       }).join("");
     } else {
-      countsHtml = "<span class='muted'>保留欄位中未另外偵測到身分證、手機、Email 等格式。</span>";
+      countsHtml = "<span class='muted'>保留欄位中未另外偵測到身分證、手機、市話、學號等格式。</span>";
     }
     $("detectCounts").innerHTML = countsHtml;
 
-    var limit = Math.min(100, p.outRows.length);
+    state.residual = fullScan(p, keepIdx);
+    var fc = $("fullCheck");
+    if (!state.residual.length) {
+      fc.innerHTML = "<div class='note'>✅ <b>全份檢查完成：共 " + p.outRows.length +
+        " 筆全部已遮罩處理</b>，輸出中未發現殘留的身分證、手機、市話或學號格式。" +
+        "（姓名、地址靠欄位判斷，請再抽查下方預覽各頁；生日、統一編號、Email 依規則不遮罩。）</div>";
+    } else {
+      var shown = state.residual.slice(0, 20).map(function (h) {
+        return "<button type='button' class='secondary jumpbtn' data-row='" + h.row + "'>第 " + (h.row + 1) +
+          " 筆・" + esc(state.headers[h.col]) + "（疑似" + esc(h.label) + "未遮）</button>";
+      }).join(" ");
+      fc.innerHTML = "<div class='note red'>⚠️ <b>全份檢查：共 " + p.outRows.length + " 筆中，有 " +
+        state.residual.length + " 處疑似個資格式未被遮罩。</b>點下面按鈕跳到該筆檢查（或把該欄改成部分／全部遮罩）：" +
+        "<div class='rowflex'>" + shown + (state.residual.length > 20 ? "<span class='muted'>…還有 " + (state.residual.length - 20) + " 處</span>" : "") + "</div></div>";
+      Array.prototype.forEach.call(fc.querySelectorAll(".jumpbtn"), function (btn) {
+        btn.addEventListener("click", function () {
+          state.previewAll = false;
+          state.previewPage = Math.floor(Number(btn.getAttribute("data-row")) / 100);
+          renderPreview();
+          $("previewTable").scrollIntoView({ behavior: "smooth" });
+        });
+      });
+    }
+
+    var total = p.outRows.length;
+    var pageSize = state.previewAll ? Math.max(total, 1) : 100;
+    var pages = Math.max(1, Math.ceil(total / pageSize));
+    if (state.previewPage >= pages) state.previewPage = pages - 1;
+    if (state.previewPage < 0) state.previewPage = 0;
+    var start = state.previewPage * pageSize;
+    var end = Math.min(total, start + pageSize);
+    $("pageInfo").textContent = state.previewAll ? "顯示全部 " + total + " 筆" :
+      "第 " + (state.previewPage + 1) + " / " + pages + " 頁";
+    $("prevPage").disabled = state.previewAll || state.previewPage === 0;
+    $("nextPage").disabled = state.previewAll || state.previewPage >= pages - 1;
+    $("toggleAll").textContent = state.previewAll ? "改回每頁 100 筆" : "顯示全部筆數";
+
     var html = "<tr>" + keepIdx.map(function (ci) { return "<th>" + esc(state.headers[ci]) + "</th>"; }).join("") + "</tr>";
-    for (var r = 0; r < limit; r++) {
+    for (var r = start; r < end; r++) {
       html += "<tr>";
       keepIdx.forEach(function (ci) {
         var cell = p.outRows[r][ci] || { value: "", changed: false };
-        var cls = "clickable";
-        html += "<td class='" + cls + "' data-r='" + r + "' data-c='" + ci + "' title='點一下切換遮罩／保留'>" +
+        html += "<td class='clickable' data-r='" + r + "' data-c='" + ci + "' title='點一下切換遮罩／保留'>" +
           esc(cell.value) + "</td>";
       });
       html += "</tr>";
     }
     $("previewTable").innerHTML = html;
-    $("previewInfo").textContent = "預覽前 " + limit + " 筆，共 " + p.outRows.length +
-      " 筆（下載時會包含全部）。點格子可切換遮罩／保留原文。";
+    $("previewInfo").textContent = "遮罩套用到全部 " + total + " 筆；預覽顯示第 " + (total ? start + 1 : 0) +
+      "–" + end + " 筆（下載包含全部 " + total + " 筆）。點格子可切換遮罩／保留原文。";
     Array.prototype.forEach.call($("previewTable").querySelectorAll("td.clickable"), function (td) {
       td.addEventListener("click", function () {
         var r = td.getAttribute("data-r"), c = td.getAttribute("data-c");
@@ -878,13 +947,25 @@ var XlsxIO = (function () {
     loadRows(DeidCore.parseDelimited(text), "貼上的文字");
   });
   $("studentIdRegex").addEventListener("change", refresh);
+  $("prevPage").addEventListener("click", function () { state.previewPage--; renderPreview(); });
+  $("nextPage").addEventListener("click", function () { state.previewPage++; renderPreview(); });
+  $("toggleAll").addEventListener("click", function () {
+    state.previewAll = !state.previewAll; state.previewPage = 0; renderPreview();
+  });
+  function confirmResidual() {
+    if (!state.residual.length) return true;
+    return confirm("全份檢查發現 " + state.residual.length +
+      " 處疑似個資格式未被遮罩（見第 3 步紅色提醒）。\n確定仍要下載嗎？");
+  }
   $("dlXlsx").addEventListener("click", function () {
+    if (!confirmResidual()) return;
     var table = DeidCore.outputTable(state.headers, state.columns, state.processed);
     var bytes = XlsxIO.buildXlsx(table);
     download(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
       baseName() + ".xlsx");
   });
   $("dlCsv").addEventListener("click", function () {
+    if (!confirmResidual()) return;
     var table = DeidCore.outputTable(state.headers, state.columns, state.processed);
     download(new Blob(["\uFEFF" + DeidCore.toCsv(table)], { type: "text/csv;charset=utf-8" }),
       baseName() + ".csv");
