@@ -134,17 +134,19 @@
     <div class="rowflex" style="margin-top:0;">
       <button type="button" id="dlXlsx">⬇️ 下載 Excel（.xlsx）</button>
       <button type="button" class="secondary" id="dlCsv">⬇️ 下載 CSV</button>
+      <button type="button" class="warnbtn" id="clearAll">🧹 清除目前名單</button>
     </div>
+    <p class="muted">處理完、還沒關視窗前，可按「清除目前名單」立刻清空畫面與記憶體中的名單，再關閉無痕視窗。</p>
     <div class="note" style="margin-top:22px;">
       <b>代號對照表（可還原名單）</b><br>
-      如果你用了「代號編碼」，可以另外下載一份對照表（哪個代號是誰）。<b>對照表等於還原鑰匙，絕對不要和去識別化名單放在一起傳送</b>，請分開保管；不需要還原的話，不要下載它最安全。
+      如果你用了「代號編碼」，可以另外下載一份對照表（哪個代號是誰）。<b>對照表等於還原鑰匙，絕對不要和去識別化名單放在一起傳送</b>，請分開保管；不需要還原的話，不要下載它最安全。下載後請立刻把對照表移出「下載」資料夾，放到你保管重要文件的位置。
       <div class="rowflex">
         <button type="button" class="warnbtn" id="dlMapping">⚠️ 我了解風險，下載代號對照表</button>
       </div>
     </div>
   </section>
 
-  <footer>本工具完全離線、不連網、不儲存任何名單資料。處理前建議先用假名單測試，並可開啟飛航模式驗證。</footer>
+  <footer>本工具完全離線、不連網、不儲存任何名單資料。處理前建議先用假名單測試，並可開啟飛航模式驗證。<br>版本：2026-12-29（全份檢查＋資安強化版）</footer>
 </div>
 <script>
 "use strict";
@@ -189,6 +191,8 @@ var DeidCore = (function () {
     return rows.map(function (r) {
       return r.map(function (v) {
         v = String(v == null ? "" : v);
+        // CSV 公式注入防禦：開頭是 = + - @ 或 tab/CR 的格子加單引號前綴，避免 Excel 當公式執行
+        if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
         return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
       }).join(",");
     }).join("\r\n") + "\r\n";
@@ -210,6 +214,11 @@ var DeidCore = (function () {
   ];
   function detectColumnType(header) {
     var h = String(header || "").trim().toLowerCase();
+    // 備註/說明類欄位即使提到身分證等字眼，也當自由文字掃描，不要整欄誤判
+    if (/備註|說明|註記|附註|remark|note/.test(h)) return { type: "other", label: "其他欄位", treatment: "keep", prefix: "X" };
+    // 「聯絡人電話」是電話，不是聯絡人姓名
+    if (/(電話|手機|phone|mobile|tel)/.test(h) && /(聯絡人|家長|監護人)/.test(h))
+      return { type: "phone", label: "電話／手機", treatment: "partial", prefix: "T" };
     for (var i = 0; i < COLUMN_RULES.length; i++) {
       var rule = COLUMN_RULES[i];
       for (var j = 0; j < rule.keys.length; j++) {
@@ -221,7 +230,7 @@ var DeidCore = (function () {
 
   var TW_LETTERS = { A:10,B:11,C:12,D:13,E:14,F:15,G:16,H:17,I:34,J:18,K:19,L:20,M:21,N:22,O:35,P:23,Q:24,R:25,S:26,T:27,U:28,V:29,W:32,X:30,Y:31,Z:33 };
   function isValidTwId(s) {
-    if (!/^[A-Z][12]\d{8}$/.test(s)) return false;
+    if (!/^[A-Z][1289]\d{8}$/.test(s)) return false;
     var n = TW_LETTERS[s[0]], sum = Math.floor(n / 10) + (n % 10) * 9, i;
     for (i = 1; i <= 8; i++) sum += Number(s[i]) * (9 - i);
     sum += Number(s[9]);
@@ -244,17 +253,27 @@ var DeidCore = (function () {
     if (type === "name" || type === "guardian" || type === "emergency") {
       // 中文姓名：中間字換成○（王明→王○、王小明→王○明、歐陽小明→歐○○明）
       if (/[㐀-鿿]/.test(v)) {
-        var cn = v.replace(/\s+/g, "");
-        if (cn.length === 1) return "○";
-        if (cn.length === 2) return cn[0] + "○";
-        out = cn[0];
-        for (i = 0; i < cn.length - 2; i++) out += "○";
-        return out + cn[cn.length - 1];
+        var cnOnly = v.replace(/[^㐀-鿿]/g, "");
+        var maskedCn;
+        if (cnOnly.length === 1) maskedCn = "○";
+        else if (cnOnly.length === 2) maskedCn = cnOnly[0] + "○";
+        else {
+          maskedCn = cnOnly[0];
+          for (i = 0; i < cnOnly.length - 2; i++) maskedCn += "○";
+          maskedCn += cnOnly[cnOnly.length - 1];
+        }
+        // 中英文混寫（如 王小明 Xiaoming Wang）：英文部分也一併遮罩
+        var engParts = v.replace(/[㐀-鿿]/g, " ").split(/[^A-Za-z]+/).filter(function (x) { return x !== ""; });
+        if (!engParts.length) return maskedCn;
+        var engMasked = engParts.length >= 2
+          ? engParts[0].slice(0, 3) + "*** " + engParts[engParts.length - 1]
+          : engParts[0].slice(0, 3) + "***";
+        return maskedCn + " " + engMasked;
       }
       // 英文姓名：姓氏不隱蔽；中間名換成○；名字僅留前3碼英文字＋3個*。
       // 順序可選：外國人名字在前、姓氏在後（LeBron James→LeB*** James，預設）；
       // 台灣姓氏在前、名字在後（Wang Xiaoming→Wang Xia***）。
-      var parts = v.split(/\s+/).filter(function (p) { return p !== ""; });
+      var parts = v.split(/[\s\-]+/).filter(function (p) { return p !== ""; }); // 連字號姓名分段處理
       function maskGiven(g) {
         var letters = g.replace(/[^A-Za-z]/g, "");
         return (letters.length >= 3 ? letters.slice(0, 3) : letters) + "***";
@@ -315,7 +334,7 @@ var DeidCore = (function () {
 
   function buildPatterns(studentIdRegexStr) {
     var patterns = [
-      { type: "nationalId", label: "身分證字號", re: /[A-Za-z][12]\d{8}/g,
+      { type: "nationalId", label: "身分證／統一證號", re: /[A-Za-z][1289]\d{8}/g,
         validate: function (s) { return isValidTwId(s.toUpperCase()); },
         mask: function (s) { return maskPartial(s, "nationalId"); } },
       { type: "mobile", label: "手機", re: /09\d{2}[- ]?\d{3}[- ]?\d{3}/g,
@@ -545,16 +564,23 @@ var XlsxIO = (function () {
     if (eocd < 0) throw new Error("這不是有效的 Excel 檔案（找不到 ZIP 目錄）");
     var count = view.getUint16(eocd + 10, true);
     var pos = view.getUint32(eocd + 16, true);
+    if (count === 0xFFFF || pos === 0xFFFFFFFF) throw new Error("這個 Excel 是 ZIP64 格式，工具不支援，請在 Excel 另存成一般 .xlsx 或 CSV。");
+    if (pos >= bytes.length) throw new Error("Excel 檔案結構異常（ZIP 目錄超出檔案範圍）");
     var entries = {};
     var dec = new TextDecoder("utf-8");
+    var totalComp = 0;
     for (var n = 0; n < count; n++) {
-      if (view.getUint32(pos, true) !== 0x02014b50) break;
+      if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50) break;
       var method = view.getUint16(pos + 10, true);
       var compSize = view.getUint32(pos + 20, true);
       var nameLen = view.getUint16(pos + 28, true);
       var extraLen = view.getUint16(pos + 30, true);
       var commentLen = view.getUint16(pos + 32, true);
       var localOffset = view.getUint32(pos + 42, true);
+      if (compSize === 0xFFFFFFFF || localOffset === 0xFFFFFFFF) throw new Error("這個 Excel 是 ZIP64 格式，工具不支援，請在 Excel 另存成一般 .xlsx 或 CSV。");
+      if (localOffset + 30 > bytes.length || compSize > bytes.length) throw new Error("Excel 檔案結構異常（ZIP 項目超出檔案範圍）");
+      totalComp += compSize;
+      if (totalComp > 100 * 1024 * 1024) throw new Error("Excel 內容異常龐大，已停止讀取以保護瀏覽器。");
       var name = dec.decode(bytes.slice(pos + 46, pos + 46 + nameLen));
       entries[name] = { method: method, compSize: compSize, localOffset: localOffset };
       pos += 46 + nameLen + extraLen + commentLen;
@@ -566,10 +592,13 @@ var XlsxIO = (function () {
     if (!e) return Promise.resolve(null);
     var view = zip.view, bytes = zip.bytes;
     var p = e.localOffset;
-    if (view.getUint32(p, true) !== 0x04034b50) return Promise.reject(new Error("Excel 檔案結構異常"));
+    if (p + 30 > bytes.length || view.getUint32(p, true) !== 0x04034b50) return Promise.reject(new Error("Excel 檔案結構異常"));
+    var flags = view.getUint16(p + 6, true);
+    if (flags & 0x08) return Promise.reject(new Error("這個 Excel 使用 ZIP Data Descriptor 格式，工具不支援，請在 Excel 另存成一般 .xlsx 或 CSV。"));
     var nameLen = view.getUint16(p + 26, true);
     var extraLen = view.getUint16(p + 28, true);
     var dataStart = p + 30 + nameLen + extraLen;
+    if (dataStart + e.compSize > bytes.length) return Promise.reject(new Error("Excel 檔案結構異常（資料超出檔案範圍）"));
     var comp = bytes.slice(dataStart, dataStart + e.compSize);
     if (e.method === 0) return Promise.resolve(comp);
     if (e.method === 8) {
@@ -577,7 +606,10 @@ var XlsxIO = (function () {
         return Promise.reject(new Error("這個瀏覽器版本太舊，無法解壓 Excel。請改用新版 Edge 或 Chrome，或先把名單另存成 CSV 再載入。"));
       }
       var stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      return new Response(stream).arrayBuffer().then(function (buf) { return new Uint8Array(buf); });
+      return new Response(stream).arrayBuffer().then(function (buf) {
+        if (buf.byteLength > 100 * 1024 * 1024) throw new Error("Excel 解壓後異常龐大，已停止讀取以保護瀏覽器。");
+        return new Uint8Array(buf);
+      });
     }
     return Promise.reject(new Error("不支援的 Excel 壓縮方式"));
   }
@@ -619,7 +651,14 @@ var XlsxIO = (function () {
       var firstSheetName = null;
       sheetPath = sheetFiles[0] || null;
       if (wbParts[0]) {
-        var sheetTag = /<(?:\w+:)?sheet\b([^>]*)\/?>/.exec(dec.decode(wbParts[0]));
+        var allSheetNames = [];
+        var sheetNameRe = /<(?:\w+:)?sheet\b([^>]*)\/?>/g, snM;
+        var wbXml = dec.decode(wbParts[0]);
+        while ((snM = sheetNameRe.exec(wbXml)) !== null) {
+          var sn = attrValue(snM[1], "name");
+          if (sn) allSheetNames.push(sn);
+        }
+        var sheetTag = /<(?:\w+:)?sheet\b([^>]*)\/?>/.exec(wbXml);
         if (sheetTag) {
           firstSheetName = attrValue(sheetTag[1], "name");
           var rid = attrValue(sheetTag[1], "id");
@@ -679,7 +718,7 @@ var XlsxIO = (function () {
           return full;
         });
         while (rows.length && rows[rows.length - 1].every(function (v) { return v === ""; })) rows.pop();
-        return { rows: rows, sheetName: firstSheetName, sheetCount: sheetFiles.length };
+        return { rows: rows, sheetName: firstSheetName, sheetCount: sheetFiles.length, sheetNames: allSheetNames };
       });
     });
   }
@@ -917,6 +956,10 @@ var XlsxIO = (function () {
   });
   function handleFile(file) {
     var name = file.name || "";
+    if (file.size > 20 * 1024 * 1024) {
+      setStatus("檔案超過 20MB，工具不處理這麼大的檔案（學生名單通常遠小於此）。請確認是否選錯檔案，或先拆分名單。");
+      return;
+    }
     setStatus("讀取中…");
     if (/\.xlsx$/i.test(name)) {
       file.arrayBuffer().then(function (buf) { return XlsxIO.parseXlsx(buf); })
@@ -924,8 +967,9 @@ var XlsxIO = (function () {
           loadRows(result.rows, name);
           if (result.sheetCount > 1) {
             setStatus($("loadStatus").textContent + " 注意：這個 Excel 有 " + result.sheetCount +
-              " 張工作表，工具只處理第一張" + (result.sheetName ? "（" + result.sheetName + "）" : "") +
-              "，其他工作表不會出現在下載檔裡。");
+              " 張工作表（" + (result.sheetNames && result.sheetNames.length ? result.sheetNames.join("、") : "") +
+              "），工具只處理第一張" + (result.sheetName ? "「" + result.sheetName + "」" : "") +
+              "，其他工作表不會出現在下載檔裡。請確認第一張就是你要處理的名單。");
           }
         })
         .catch(function (err) { setStatus("讀取失敗：" + err.message); });
@@ -969,6 +1013,18 @@ var XlsxIO = (function () {
     var table = DeidCore.outputTable(state.headers, state.columns, state.processed);
     download(new Blob(["\uFEFF" + DeidCore.toCsv(table)], { type: "text/csv;charset=utf-8" }),
       baseName() + ".csv");
+  });
+  $("clearAll").addEventListener("click", function () {
+    state.headers = []; state.dataRows = []; state.columns = []; state.overrides = {};
+    state.processed = null; state.sourceName = ""; state.residual = [];
+    state.previewPage = 0; state.previewAll = false;
+    $("pasteBox").value = "";
+    $("previewTable").innerHTML = ""; $("colTable").innerHTML = "";
+    $("detectCounts").innerHTML = ""; $("fullCheck").innerHTML = "";
+    $("previewInfo").textContent = ""; $("pageInfo").textContent = "";
+    ["step2", "step3", "step4"].forEach(function (id) { $(id).classList.add("hidden"); });
+    setStatus("已清除目前名單。請關閉無痕視窗，或重新載入下一份名單。");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
   $("dlMapping").addEventListener("click", function () {
     var mapping = state.processed.mapping;
